@@ -83,7 +83,7 @@ header h1 { font-size: 17px; font-weight: 600; }
 #send:active { opacity: .85; }
 #status { font-size: 12px; color: #d97706; }
 #join { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #ffffff; }
-#join .card { background: #ffffff; border: 1px solid #ececec; border-radius: 20px; padding: 26px; width: min(92vw, 360px); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+#join .card { background: #ffffff; border: 1px solid #ececec; border-radius: 20px; padding: 26px; width: min(92vw, 360px); max-height: 90vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
 #join h2 { font-size: 19px; text-align: center; }
 #join label { font-size: 13px; color: #757575; }
 #join input { width: 100%; background: #f7f7f7; border: 1px solid #e6e6e6; color: #1b1b1b; border-radius: 12px; padding: 11px 13px; font-size: 15px; margin-top: 4px; outline: none; }
@@ -106,7 +106,7 @@ header h1 { font-size: 17px; font-weight: 600; }
 #avatarPanel button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #e6e6e6; background: #fafafa; font-size: 20px; cursor: pointer; }
 #avatarPanel .up { font-size: 12px; width: auto; border-radius: 999px; padding: 0 12px; color: #3c3c3c; }
 #siteLogin { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; background: #ffffff; }
-#siteLogin .card { background: #ffffff; border: 1px solid #ececec; border-radius: 20px; padding: 26px; width: min(92vw, 360px); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+#siteLogin .card { background: #ffffff; border: 1px solid #ececec; border-radius: 20px; padding: 26px; width: min(92vw, 360px); max-height: 90vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
 #siteLogin h2 { font-size: 19px; text-align: center; }
 #siteLogin label { font-size: 13px; color: #757575; }
 #siteLogin input { width: 100%; background: #f7f7f7; border: 1px solid #e6e6e6; color: #1b1b1b; border-radius: 12px; padding: 11px 13px; font-size: 15px; margin-top: 4px; outline: none; }
