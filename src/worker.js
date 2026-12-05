@@ -2,7 +2,7 @@
 // 与 Belmo 版（Node + ws + 内存）协议完全一致，前端 public/ 原样复用。
 // 附件（图片/文件/语音/表情）分块存进 Durable Object 的 SQLite，不用 R2，全程免绑卡。
 
-const MAX_HISTORY = 50;      // 每间房保留最近 50 条，新人进来能看到
+const MAX_HISTORY = 1000;      // 每间房保留最近 50 条，新人进来能看到
 const MAX_TEXT = 500;        // 单条消息最长 500 字
 const MAX_ENC_TEXT = 4096;   // 加密消息密文（base64）上限
 const MAX_NAME = 20;         // 昵称最长 20 字
@@ -12,8 +12,8 @@ const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，�
 const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
 const MAX_FILE = 4 * 1024 * 1024; // 文件/视频 base64 字符串上限约 4MB（约 3MB 文件）
 const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB（含 GIF）
-const MAX_ROOM_BYTES = 30 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
-const MAX_TOTAL_BYTES = 200 * 1024 * 1024; // 所有房间附件总占用上限约 200MB
+const MAX_ROOM_BYTES = 100 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
+const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 所有房间附件总占用上限约 200MB
 const MAX_FILENAME = 80;     // 文件名最长 80 字
 const MAX_AVATAR = 40 * 1024; // 自定义头像图片 base64 上限约 40KB（前端压到 96px）
 const MAX_VOICE = 3 * 1024 * 1024; // 语音 base64 上限约 3MB
