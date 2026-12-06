@@ -213,9 +213,9 @@ body.dark .msg .quote { background: rgba(255,255,255,.08); }
 .msg.mine .mentionline { color: #cfe0ff; }
 .msg .voicebox { display: flex; align-items: center; gap: 8px; }
 .msg audio.voice { height: 36px; max-width: 240px; }
-.msg .voicedur { font-size: 12px; color: #9a9a9a; }
-.msg .voicedl { font-size: 12px; color: #2c6bed; text-decoration: none; }
-.msg.mine .voicedl { color: #cfe0ff; }
+.msg .voicedur { font-size: 13px; color: #9a9a9a; }
+.msg .voicebtn { display: inline-flex; align-items: center; gap: 8px; min-width: 72px; max-width: 220px; padding: 6px 10px; border: none; border-radius: 999px; background: rgba(0,0,0,.06); color: inherit; font-size: 14px; cursor: pointer; text-align: left; } .msg.mine .voicebtn { background: rgba(255,255,255,.25); } .msg .voicebtn svg { width: 18px; height: 18px; flex: none; } .msg .voicebtn.playing { background: rgba(44,107,237,.18); } .msg.mine .voicebtn.playing { background: rgba(255,255,255,.45); }
+body.dark .msg .voicebtn { background: rgba(255,255,255,.08); } body.dark .msg.mine .voicebtn { background: rgba(255,255,255,.2); }
 #voiceBtn.recording { background: #fde8e8; border-radius: 999px; }
 #editBar { display: none; align-items: center; gap: 8px; background: #fff6e0; border-top: 1px solid #f0dfae; padding: 7px 16px; font-size: 13px; }
 #editBar .txt { flex: 1; color: #7a5b12; }
@@ -758,7 +758,7 @@ function buildBody(m) {
     return '';
   }
   if (m.type === 'voice') {
-    return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="metadata" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="/media/' + m.id + '?t=' + m.mediaToken + '&dl=1">下载</a></div></div>';
+    return '<div class="bubble">' + q + '<div class="voicebox"><button type="button" class="voicebtn" data-voice="/media/' + m.id + '?t=' + m.mediaToken + '" data-dur="' + (m.duration || 1) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="voicedur">' + (m.duration || 1) + '″</span></button></div></div>';
   }
   if (m.type === 'poll') {
     return '<div class="bubble">' + pollHtml(m) + '</div>';
@@ -816,7 +816,7 @@ function bindPoll(div, m) {
   });
 }
 
-function bindMedia(div, m) {
+var voicePlayer = null; var voicePlayingBtn = null; function playVoice(btn) { var src = btn.getAttribute('data-voice'); if (!src) return; if (voicePlayingBtn === btn && voicePlayer && !voicePlayer.paused) { try { voicePlayer.pause(); } catch (e) {} btn.classList.remove('playing'); voicePlayingBtn = null; return; } if (voicePlayer) { try { voicePlayer.pause(); } catch (e) {} } if (voicePlayingBtn) voicePlayingBtn.classList.remove('playing'); if (!voicePlayer) voicePlayer = new Audio(); voicePlayer.src = src; voicePlayingBtn = btn; btn.classList.add('playing'); var done = function () { if (voicePlayingBtn === btn) { btn.classList.remove('playing'); voicePlayingBtn = null; } }; voicePlayer.onended = done; voicePlayer.onerror = done; var pr = voicePlayer.play(); if (pr && pr.catch) pr.catch(function () { done(); }); } function bindMedia(div, m) { var vb = div.querySelector('.voicebtn'); if (vb) vb.addEventListener('click', function () { playVoice(vb); });
   var au = div.querySelector('audio.voice');
   if (au) au.addEventListener('loadedmetadata', function () {
     if (au.duration === Infinity) {
@@ -2334,7 +2334,7 @@ connect();
 #voiceBtn svg{width:20px;height:20px;display:block}
 #holdTalkBtn{display:none;flex:1 1 auto;min-width:0;order:1;height:38px;border:1px solid #d9d9d9;background:#f7f7f7;border-radius:8px;color:#3c3c3c;font-size:15px;line-height:1;cursor:pointer;padding:0 8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 body.voice-mode #holdTalkBtn{display:flex!important;align-items:center;justify-content:center}
-body.voice-mode #text{display:none!important}
+body.voice-mode #text{display:none!important}body.voice-mode #send{display:none!important}
 #holdTalkBtn.recording{background:#fa5151;border-color:#fa5151;color:#fff}
 #holdTalkBtn.recording.cancel{background:#fff;border-color:#fa5151;color:#fa5151}
 #voiceOverlay{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9999;display:none;min-width:150px;padding:28px 34px 24px;border-radius:16px;background:rgba(0,0,0,.75);color:#fff;text-align:center}
@@ -2448,7 +2448,7 @@ body.dark #holdTalkBtn{background:#26272e;border-color:#3a3b44;color:#f2f2f2}
     clearInterval(wrapTimer);
     wrapTimer = setInterval(function () {
       if (wrapRecorder()) { clearInterval(wrapTimer); wrapTimer = null; if (voiceHoldReleased) stopVoice(); return; }
-      if (voiceState === 'idle' || ++tries > 600) { clearInterval(wrapTimer); wrapTimer = null; if (voiceState === 'idle') endHoldUI(); }
+      if (voiceState === 'idle' || ++tries > 600) { clearInterval(wrapTimer); wrapTimer = null; endHoldUI(); }
     }, 50);
   }
   function moveHold(e) {
@@ -2464,12 +2464,12 @@ body.dark #holdTalkBtn{background:#26272e;border-color:#3a3b44;color:#f2f2f2}
     holdEnding = true;
     voiceHoldReleased = true;
     if (isCancel || voiceCancelSlide) { voiceHoldDiscard = true; showToast('已取消'); }
-    else if (voiceState === 'pending') { voiceHoldDiscard = true; showToast('已取消'); }
+    else if (voiceState === 'pending') { /* 麦克风权限还在等：不丢弃，等录音开始后由 wrapTimer 停止并发送 */ }
     else if (voiceState === 'recording') {
       var recMs = (typeof voiceStart === 'number' && voiceStart) ? (Date.now() - voiceStart) : 0;
       if (recMs < 1000) { voiceHoldDiscard = true; showToast('说话时间太短'); }
     }
-    if (voiceState === 'recording') stopVoice();
+    if (voiceState === 'recording') stopVoice(); else if (voiceState === 'pending') { /* 等录音开始，wrapTimer 会停止并发送 */ }
     else endHoldUI();
   }
   holdBtn.addEventListener('pointerdown', startHold);
