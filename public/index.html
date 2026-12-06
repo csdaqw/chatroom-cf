@@ -1488,7 +1488,7 @@ function handleImage(file) {
 
 function handleFile(file) {
   if (!file || !ws || ws.readyState !== 1) return;
-  if (file.size > 3 * 1024 * 1024) { addSystem('文件太大，上限约 3MB（视频/软件都一样）'); return; }
+  if (file.size > 50 * 1024 * 1024) { addSystem('文件太大，上限约 50MB（视频/软件都一样）'); return; }
   var reader = new FileReader();
   reader.onload = function () {
     var payload = { type: 'file', fileName: file.name, data: reader.result };
