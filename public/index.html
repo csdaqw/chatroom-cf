@@ -52,7 +52,7 @@ header h1 { font-size: 17px; font-weight: 600; }
 .msg .bubble.stickerimg img { max-width: 168px; max-height: 168px; border-radius: 10px; display: block; }
 .msg img.pic { width: 100%; height: auto; max-width: 288px; border-radius: 12px; display: block; cursor: pointer; }
 .msg video.vid { width: 100%; height: auto; max-width: 288px; border-radius: 12px; display: block; } .msg .bubble { max-width: 100%; } .msg .bubble:has(> img.pic), .msg .bubble:has(> video.vid) { background: transparent; padding: 0; box-shadow: none; width: 100%; max-width: 288px; }
-.msg .filecard { display: flex; align-items: center; gap: 8px; margin-top: 4px; width: 100%; } .msg .filecard .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .msg .filecard a { flex-shrink: 0; white-space: nowrap; }
+.msg .filecard { display: flex; align-items: center; gap: 8px; margin-top: 4px; width: 100%; } .msg .filecard .fname, .msg .filecard span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .msg .filecard a { flex-shrink: 0; white-space: nowrap; }
 .msg .filecard a { color: #2c6bed; text-decoration: none; font-size: 13px; border: 1px solid #d9d9d9; border-radius: 999px; padding: 3px 10px; }
 .msg.mine .filecard a { color: #fff; border-color: rgba(255,255,255,.5); }
 .msg .preview iframe, .msg .preview video { width: 100%; max-width: 360px; aspect-ratio: 16/9; border: none; border-radius: 12px; margin-top: 6px; background: #000; }
