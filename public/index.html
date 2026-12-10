@@ -1521,7 +1521,7 @@ function sendFileChunked(payload) {
     clearTimeout(u.ackTimer);
     chunkedUpload = null;
     setStatus('');
-    addSystem('上传中断，请重试');
+    addSystem('上传中断，请重试（已传 ' + u.idx + '/' + u.totalChunks + ' 片）');
   }
   function handleFile(file) {
   if (!file || !ws || ws.readyState !== 1) return;

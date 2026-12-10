@@ -676,26 +676,26 @@ export class ChatRoom {
         if (this.rateLimited(ws, room)) return;
         const totalChunks = Number(msg.totalChunks) || 0;
         const totalLen = Number(msg.totalLen) || 0;
-        if (!uploadId || totalChunks < 1 || totalChunks > 100 || totalLen < 1 || totalLen > MAX_FILE) return;
-        this.pendingUploads.set(uploadId, { chunks: new Array(totalChunks), received: 0, totalChunks, totalLen, fileName: String(msg.fileName || '文件').slice(0, MAX_FILENAME), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg), startedAt: now, ws });
+        if (!uploadId || totalChunks < 1 || totalChunks > 100 || totalLen < 1 || totalLen > MAX_FILE) { this.send(ws, { type: 'notice', message: '上传失败：文件参数无效' }); return; }
+        this.pendingUploads.set(uploadId, { chunks: new Array(totalChunks), received: 0, totalChunks, totalLen, fileName: String(msg.fileName || '文件').slice(0, MAX_FILENAME), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg), startedAt: now, uid: a.uid });
         return;
       }
       const up = this.pendingUploads.get(uploadId);
-      if (!up || up.ws !== ws) return;
+      if (!up || up.uid !== a.uid) { this.send(ws, { type: 'notice', message: '上传失败：上传不存在或上传者不匹配' }); return; }
       if (msg.type === 'file_chunk') {
         const idx = Number(msg.idx);
         const data = String(msg.data || '');
-        if (!Number.isInteger(idx) || idx < 0 || idx >= up.totalChunks || data.length > 2 * 1024 * 1024) return;
+        if (!Number.isInteger(idx) || idx < 0 || idx >= up.totalChunks || data.length > 2 * 1024 * 1024) { this.send(ws, { type: 'notice', message: '上传失败：分片无效' }); return; }
         if (!up.chunks[idx]) { up.chunks[idx] = data; up.received++; }
         up.startedAt = now;
         this.send(ws, { type: 'file_ack', uploadId, idx });
         return;
       }
       // file_end：分片齐了就组装入库广播
-      if (up.received < up.totalChunks) return;
+      if (up.received < up.totalChunks) { this.send(ws, { type: 'notice', message: '上传失败：分片不完整' }); return; }
       const data = up.chunks.join('');
       this.pendingUploads.delete(uploadId);
-      if (!data.startsWith('data:') || data.length > MAX_FILE || data.length !== up.totalLen) return;
+      if (!data.startsWith('data:') || data.length > MAX_FILE || data.length !== up.totalLen) { this.send(ws, { type: 'notice', message: '上传失败：文件校验不一致' }); return; }
       const entry = await this.pushHistory(roomName, room, { type: 'file', name: a.name || '访客', avatar: a.avatar || '', fileName: up.fileName, time: now(), replyTo: up.replyTo, mentions: up.mentions }, data);
       this.roomBroadcast(roomName, this.wireEntry(entry, false));
       return;
@@ -958,7 +958,7 @@ export class ChatRoom {
     }
   }
 
-  async webSocketClose(ws) { if (this.pendingUploads) for (const [id, up] of this.pendingUploads) if (up.ws === ws) this.pendingUploads.delete(id);
+  async webSocketClose(ws) { if (this.pendingUploads) for (const [id, up] of this.pendingUploads) if (up.uid === this.att(ws).uid) this.pendingUploads.delete(id);
     const a = this.att(ws);
     if (!a.room || a.kicked) return;
     const room = this.rooms.get(a.room);
