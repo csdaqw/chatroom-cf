@@ -697,9 +697,7 @@ export class ChatRoom {
       this.pendingUploads.delete(uploadId);
       if (!data.startsWith('data:') || data.length > MAX_FILE || data.length !== up.totalLen) return;
       const entry = await this.pushHistory(roomName, room, { type: 'file', name: a.name || '访客', avatar: a.avatar || '', fileName: up.fileName, time: now(), replyTo: up.replyTo, mentions: up.mentions }, data);
-      const wire = this.wireEntry(entry, false);
-      wire.data = data; delete wire.lazy;
-      this.roomBroadcast(roomName, wire);
+      this.roomBroadcast(roomName, this.wireEntry(entry, false));
       return;
     }
     if (msg.type === 'file') {
@@ -712,9 +710,7 @@ export class ChatRoom {
       }
       if (this.rateLimited(ws, room)) return;
       const entry = await this.pushHistory(roomName, room, { type: 'file', name: a.name || '访客', avatar: a.avatar || '', fileName, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) }, data);
-      const wire = this.wireEntry(entry, false);
-      wire.data = data; delete wire.lazy;
-      this.roomBroadcast(roomName, wire);
+      this.roomBroadcast(roomName, this.wireEntry(entry, false));
       return;
     }
 
