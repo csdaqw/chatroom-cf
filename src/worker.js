@@ -10,7 +10,10 @@ const MAX_ROOM = 20;         // 房间名最长 20 字
 const MAX_PASSWORD = 30;     // 房间密码最长 30 字
 const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，防刷屏
 const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
-const MAX_FILE = 68 * 1024 * 1024; // 文件/视频 base64 字符串上限约 68MB（约 50MB 文件）
+const MAX_FILE = 68 * 1024 * 1024;
+const FILE_CHUNK_SIZE = 1024 * 1024; // 分片上传每片约 1MB
+const FILE_UPLOAD_TIMEOUT = 5 * 60 * 1000; // 分片上传 5 分钟未完成则丢弃
+// 文件/视频 base64 字符串上限约 68MB（约 50MB 文件）
 const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB（含 GIF）
 const MAX_ROOM_BYTES = 100 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 所有房间附件总占用上限约 200MB
@@ -662,6 +665,43 @@ export class ChatRoom {
       return;
     }
 
+        // 分片上传：大文件拆成约 1MB一片，单条消息远低于 32MiB上限
+    if (msg.type === 'file_start' || msg.type === 'file_chunk' || msg.type === 'file_end') {
+      if (!this.pendingUploads) this.pendingUploads = new Map();
+      const now = Date.now();
+      for (const [id, old] of this.pendingUploads) if (now - old.startedAt > FILE_UPLOAD_TIMEOUT) this.pendingUploads.delete(id);
+      const uploadId = String(msg.uploadId || '');
+      if (msg.type === 'file_start') {
+        if (!a.isOwner && !room.settings.allowFile) { this.send(ws, { type: 'notice', message: '房主已禁止发送文件' }); return; }
+        if (this.rateLimited(ws, room)) return;
+        const totalChunks = Number(msg.totalChunks) || 0;
+        const totalLen = Number(msg.totalLen) || 0;
+        if (!uploadId || totalChunks < 1 || totalChunks > 100 || totalLen < 1 || totalLen > MAX_FILE) return;
+        this.pendingUploads.set(uploadId, { chunks: new Array(totalChunks), received: 0, totalChunks, totalLen, fileName: String(msg.fileName || '文件').slice(0, MAX_FILENAME), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg), startedAt: now, ws });
+        return;
+      }
+      const up = this.pendingUploads.get(uploadId);
+      if (!up || up.ws !== ws) return;
+      if (msg.type === 'file_chunk') {
+        const idx = Number(msg.idx);
+        const data = String(msg.data || '');
+        if (!Number.isInteger(idx) || idx < 0 || idx >= up.totalChunks || data.length > 2 * 1024 * 1024) return;
+        if (!up.chunks[idx]) { up.chunks[idx] = data; up.received++; }
+        up.startedAt = now;
+        this.send(ws, { type: 'file_ack', uploadId, idx });
+        return;
+      }
+      // file_end：分片齐了就组装入库广播
+      if (up.received < up.totalChunks) return;
+      const data = up.chunks.join('');
+      this.pendingUploads.delete(uploadId);
+      if (!data.startsWith('data:') || data.length > MAX_FILE || data.length !== up.totalLen) return;
+      const entry = await this.pushHistory(roomName, room, { type: 'file', name: a.name || '访客', avatar: a.avatar || '', fileName: up.fileName, time: now(), replyTo: up.replyTo, mentions: up.mentions }, data);
+      const wire = this.wireEntry(entry, false);
+      wire.data = data; delete wire.lazy;
+      this.roomBroadcast(roomName, wire);
+      return;
+    }
     if (msg.type === 'file') {
       const data = String(msg.data || '');
       const fileName = String(msg.fileName || '文件').slice(0, MAX_FILENAME);
@@ -922,7 +962,7 @@ export class ChatRoom {
     }
   }
 
-  async webSocketClose(ws) {
+  async webSocketClose(ws) { if (this.pendingUploads) for (const [id, up] of this.pendingUploads) if (up.ws === ws) this.pendingUploads.delete(id);
     const a = this.att(ws);
     if (!a.room || a.kicked) return;
     const room = this.rooms.get(a.room);
