@@ -102,7 +102,7 @@ function b64ToBytes(b64) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.headers.get('Upgrade') === 'websocket' || url.pathname.startsWith('/media/')) {
+    if (request.headers.get('Upgrade') === 'websocket' || url.pathname.startsWith('/media/') || url.pathname.startsWith('/upload')) {
       const id = env.CHAT.idFromName('global');
       return env.CHAT.get(id).fetch(request);
     }
@@ -409,8 +409,62 @@ export class ChatRoom {
       this.send(server, { type: 'hello', needAuth: !!this.sitePassword });
       return new Response(null, { status: 101, webSocket: client });
     }
-    if (url.pathname.startsWith('/media/')) return this.serveMedia(url, request);
+    if (url.pathname === '/upload-chunk' || url.pathname === '/upload-finish') return this.handleHttpUpload(request, url.pathname);
+  if (url.pathname.startsWith('/media/')) return this.serveMedia(url, request);
     return new Response('404', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+
+    // ---------- HTTP：/upload-chunk / /upload-finish 分片上传 ----------
+  // 与 WebSocket 分片上传共用 pendingUploads；每片都是独立 HTTP 请求，
+  // WebSocket 断线只影响当前一片（客户端会重试），不会杀死整个上传。
+  async handleHttpUpload(request, path) {
+    const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+    if (request.method !== 'POST') return json({ error: '仅支持 POST' }, 405);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: '请求体不是合法 JSON' }, 400); }
+    const roomName = String(body.room || '').trim().slice(0, MAX_ROOM);
+    const room = this.rooms.get(roomName);
+    if (!roomName || !room) return json({ error: '房间不存在' }, 400);
+    const isOwner = !!body.ownerToken && body.ownerToken === room.ownerToken;
+    const authedSite = this.sitePassword && String(body.sitePassword || '') === this.sitePassword;
+    if (this.sitePassword && !authedSite) {
+      const okInvite = String(body.inviteToken || '') && String(body.inviteToken || '') === (await this.inviteToken(roomName));
+      if (!okInvite) return json({ error: '请先输入站点密码' }, 403);
+    }
+    if (room.passwordHash && !isOwner && (await sha256Hex(String(body.roomPassword || '').trim())) !== room.passwordHash) return json({ error: '房间密码不对' }, 403);
+    if (!this.pendingUploads) this.pendingUploads = new Map();
+    const nowMs = Date.now();
+    for (const [id, old] of this.pendingUploads) if (nowMs - old.startedAt > FILE_UPLOAD_TIMEOUT) this.pendingUploads.delete(id);
+    const uploadId = String(body.uploadId || '');
+    if (path === '/upload-chunk') {
+      if (!uploadId) return json({ error: '缺少 uploadId' }, 400);
+      const totalChunks = Number(body.totalChunks) || 0;
+      const totalLen = Number(body.totalLen) || 0;
+      const idx = Number(body.idx);
+      const chunk = String(body.chunk || '');
+      if (!Number.isInteger(idx) || idx < 0 || chunk.length > 2 * 1024 * 1024) return json({ error: '分片无效' }, 400);
+      let up = this.pendingUploads.get(uploadId);
+      if (!up) {
+        if (totalChunks < 1 || totalChunks > 100 || totalLen < 1 || totalLen > MAX_FILE || idx >= totalChunks) return json({ error: '上传参数无效' }, 400);
+        if (!room.settings.allowFile && !isOwner && !authedSite) return json({ error: '房主已禁止发送文件' }, 403);
+        up = { chunks: new Array(totalChunks), received: 0, totalChunks, totalLen, fileName: String(body.fileName || '文件').slice(0, MAX_FILENAME), name: String(body.name || '').trim().slice(0, MAX_NAME) || '访客', avatar: cleanAvatar(body.avatar), room: roomName, replyTo: cleanReplyTo(body), mentions: cleanMentions(body), startedAt: nowMs };
+        this.pendingUploads.set(uploadId, up);
+      } else if (up.room !== roomName || idx >= up.totalChunks) {
+        return json({ error: '上传不存在' }, 400);
+      }
+      if (!up.chunks[idx]) { up.chunks[idx] = chunk; up.received++; }
+      up.startedAt = nowMs;
+      return json({ ok: true, received: up.received });
+    }
+    const up = this.pendingUploads.get(uploadId);
+    if (!uploadId || !up) return json({ error: '上传不存在或已过期' }, 400);
+    if (up.received < up.totalChunks) return json({ error: '上传失败：分片不完整' }, 400);
+    const data = up.chunks.join('');
+    this.pendingUploads.delete(uploadId);
+    if (!data.startsWith('data:') || data.length > MAX_FILE || data.length !== up.totalLen) return json({ error: '上传失败：文件数据无效' }, 400);
+    const entry = await this.pushHistory(roomName, room, { type: 'file', name: up.name || '访客', avatar: up.avatar, fileName: up.fileName, time: now(), replyTo: up.replyTo, mentions: up.mentions }, data);
+    this.roomBroadcast(roomName, this.wireEntry(entry, false));
+    return json({ ok: true, id: entry.id });
   }
 
   async serveMedia(url, request) {

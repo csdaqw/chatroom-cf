@@ -1161,7 +1161,7 @@ function connect() {
       if (joined) addSystem('站长已重置房间「' + m.room + '」的密码');
       requestRooms();
     } else if (m.type === 'file_ack') { onFileAck(m); } else if (m.type === 'notice') {
-      addSystem(m.message); abortChunkedUpload();
+      addSystem(m.message); 
     } else if (m.type === 'roomDeleted') {
       joined = false;
       kickedFlag = true;
@@ -1373,7 +1373,7 @@ function connect() {
   };
   sock.onclose = function () {
     if (sock !== ws) return;
-    authed = false; abortChunkedUpload();
+    authed = false; 
     if (!kickedFlag && (joined || pendingJoin || needAuth)) {
       statusEl.textContent = '重连中…';
       reconnectTimer = setTimeout(connect, 3000);
@@ -1490,43 +1490,74 @@ function handleImage(file) {
   var FILE_CHUNK_SIZE = 1024 * 1024; // 分片上传每片约 1MB，远低于 32MiB 单条接收上限
   var chunkedUpload = null;
   function setStatus(t){ var b=document.getElementById('typingBar'); if(b) b.textContent=t||''; }
+function uploadAuthFields() {
+  var f = {};
+  var pw = '';
+  try { pw = localStorage.getItem('chat_site_pw') || ''; } catch (e) {}
+  if (pw) f.sitePassword = pw;
+  if (inviteParam) f.inviteToken = inviteParam;
+  if (myPassword) f.roomPassword = myPassword;
+  try { var ot = localStorage.getItem('chat_owner_' + myRoom); if (ot) f.ownerToken = ot; } catch (e) {}
+  return f;
+}
 function sendFileChunked(payload) {
     var data = payload.data;
     var totalChunks = Math.ceil(data.length / FILE_CHUNK_SIZE);
     var uploadId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    chunkedUpload = { uploadId: uploadId, data: data, idx: 0, totalChunks: totalChunks, ackTimer: null };
-    ws.send(JSON.stringify({ type: 'file_start', uploadId: uploadId, fileName: payload.fileName, totalChunks: totalChunks, totalLen: data.length, replyTo: payload.replyTo, mentions: payload.mentions }));
+    chunkedUpload = { uploadId: uploadId, data: data, idx: 0, totalChunks: totalChunks, fileName: payload.fileName, replyTo: payload.replyTo || null, mentions: payload.mentions || null };;
+    setStatus('上传中 0%');
     sendNextChunk();
   }
-  function sendNextChunk() {
-    var u = chunkedUpload;
-    if (!u) return;
-    if (u.idx >= u.totalChunks) { ws.send(JSON.stringify({ type: 'file_end', uploadId: u.uploadId })); chunkedUpload = null; setStatus(''); return; }
-    var chunk = u.data.slice(u.idx * FILE_CHUNK_SIZE, (u.idx + 1) * FILE_CHUNK_SIZE);
-    ws.send(JSON.stringify({ type: 'file_chunk', uploadId: u.uploadId, idx: u.idx, data: chunk }));
-    setStatus('上传中 ' + Math.round(u.idx / u.totalChunks * 100) + '%');
-    clearTimeout(u.ackTimer);
-    u.ackTimer = setTimeout(function () { abortChunkedUpload(); }, 30000);
+  async function sendNextChunk() {
+  var u = chunkedUpload;
+  if (!u) return;
+  if (u.idx >= u.totalChunks) {
+    try {
+      var res = await fetch('/upload-finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ uploadId: u.uploadId, room: myRoom, name: myName, avatar: myAvatar }, uploadAuthFields())) });
+      var out = {};
+      try { out = await res.json(); } catch (e) {}
+      if (!res.ok) { chunkedUpload = null; setStatus(''); addSystem((out && out.error) || '上传失败'); return; }
+    } catch (e) {
+      chunkedUpload = null; setStatus(''); addSystem('上传中断，请重试（已传 ' + u.idx + '/' + u.totalChunks + ' 片）'); return;
+    }
+    chunkedUpload = null; setStatus(''); return;
   }
-  function onFileAck(msg) {
-    var u = chunkedUpload;
-    if (!u || msg.uploadId !== u.uploadId || msg.idx !== u.idx) return;
-    clearTimeout(u.ackTimer);
-    u.idx++;
-    sendNextChunk();
+  var chunk = u.data.slice(u.idx * FILE_CHUNK_SIZE, (u.idx + 1) * FILE_CHUNK_SIZE);
+  var body = Object.assign({ uploadId: u.uploadId, idx: u.idx, totalChunks: u.totalChunks, totalLen: u.data.length, chunk: chunk, fileName: u.fileName, room: myRoom, replyTo: u.replyTo, mentions: u.mentions, name: myName, avatar: myAvatar }, uploadAuthFields());
+  var ok = false;
+  var failMsg = '';
+  var failIsServer = false;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      var r = await fetch('/upload-chunk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      var o = {};
+      try { o = await r.json(); } catch (e) {}
+      if (r.ok && o && o.ok) { ok = true; break; }
+      failMsg = (o && o.error) || ('HTTP ' + r.status);
+      if (r.status === 400 || r.status === 403) { failIsServer = true; break; }
+    } catch (e) { failMsg = '网络错误'; }
+    if (attempt < 2) await new Promise(function (resolve) { setTimeout(resolve, 800); });
   }
-  function abortChunkedUpload() {
-    var u = chunkedUpload;
-    if (!u) return;
-    clearTimeout(u.ackTimer);
-    chunkedUpload = null;
-    setStatus('');
-    addSystem('上传中断，请重试（已传 ' + u.idx + '/' + u.totalChunks + ' 片）');
-  }
-  function handleFile(file) {
-  if (!file || !ws || ws.readyState !== 1) return;
+  if (!chunkedUpload || chunkedUpload.uploadId !== u.uploadId) return;
+  if (!ok) { chunkedUpload = null; setStatus(''); addSystem(failIsServer ? failMsg : ('上传中断，请重试（已传 ' + u.idx + '/' + u.totalChunks + ' 片）')); return; }
+  u.idx++;
+  setStatus('上传中 ' + Math.round(u.idx / u.totalChunks * 100) + '%');
+  sendNextChunk();
+}
+
+function onFileAck(msg) { }
+function abortChunkedUpload() {
+  var u = chunkedUpload;
+  if (!u) return;
+  clearTimeout(u.ackTimer);
+  chunkedUpload = null;
+  setStatus('');
+  addSystem('上传中断，请重试（已传 ' + u.idx + '/' + u.totalChunks + ' 片）');
+}
+function handleFile(file) {
+  if (!file || !joined) return;
   if (file.size > 50 * 1024 * 1024) { addSystem('文件太大，上限约 50MB（视频/软件都一样）'); return; }
-setStatus('正在读取文件…');
+  setStatus('正在读取文件…');
   var reader = new FileReader();
   reader.onload = function () {
     var payload = { type: 'file', fileName: file.name, data: reader.result };
@@ -1538,7 +1569,6 @@ setStatus('正在读取文件…');
   };
   reader.readAsDataURL(file);
 }
-
 function pushSettings() {
   var kdSel = document.getElementById('setKeepDays');
   var keepDaysVal = kdSel.value === 'custom' ? Number(document.getElementById('setKeepCustom').value) : Number(kdSel.value);
