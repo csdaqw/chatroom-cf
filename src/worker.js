@@ -500,9 +500,11 @@ export class ChatRoom {
     const headers = { 'Content-Type': m[1], 'Content-Length': String(buf.length), 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' };
     if (url.search.includes('dl=1')) {
       const ext = m[1] === 'audio/wav' ? 'wav' : m[1] === 'audio/mp4' ? 'm4a' : m[1].startsWith('video/') ? 'mp4' : m[1].startsWith('audio/') ? 'mp3' : 'bin';
-      const base = entry.type === 'voice' ? '语音' : 'media';
-      const asciiBase = entry.type === 'voice' ? 'voice' : 'media';
-      headers['Content-Disposition'] = 'attachment; filename="' + asciiBase + '.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(base + '.' + ext);
+      let dlName = entry.fileName ? String(entry.fileName).split('').map(c => ('/' + String.fromCharCode(92) + ':*?"<>|').includes(c) || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? '_' : c).join('').trim() : '';
+      if (dlName && !dlName.includes('.')) dlName += '.' + ext;
+      const base = dlName || (entry.type === 'voice' ? '语音.' + ext : 'media.' + ext);
+      const asciiName = dlName ? dlName.split('').map(c => c.charCodeAt(0) > 127 ? '_' : c).join('') : (entry.type === 'voice' ? 'voice.' + ext : 'media.' + ext);
+      headers['Content-Disposition'] = 'attachment; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(base);
     }
     return new Response(buf, { status: 200, headers });
   }
